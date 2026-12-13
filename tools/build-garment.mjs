@@ -28,6 +28,12 @@ function crease(startX, startY, endX, endY, depth, width, bow) {
 }
 
 const frontFolds = [
+  crease(-.079, .285, -.042, -.094, .012, .031, .015),
+  crease(-.162, .209, -.049, .125, .007, .018, -.010),
+  crease(.065, .282, .034, .130, .006, .013, -.006),
+  crease(.156, .208, .059, .083, .012, .023, .010),
+  crease(.180, .126, .064, .042, .0055, .017, .005),
+  crease(.075, .084, .027, -.170, .009, .032, .012),
   crease(-.126, .304, -.094, .166, .0065, .023, -.006),
   crease(.136, .281, .092, .056, .0095, .023, .013),
   crease(-.190, .179, -.152, -.089, .014, .025, -.009),
@@ -41,6 +47,11 @@ const frontFolds = [
   crease(-.062, -.336, .077, -.260, .0065, .030, .010),
 ];
 const backFolds = [
+  crease(-.082, .299, -.042, -.165, .020, .043, -.019),
+  crease(.073, .301, .025, -.102, .015, .037, .016),
+  crease(-.177, .192, -.079, .113, .008, .021, -.009),
+  crease(.182, .209, .065, .131, .008, .021, .009),
+  crease(.145, .078, .073, -.224, .014, .036, -.013),
   crease(-.102, .310, -.147, .230, .0055, .024, .003),
   crease(.136, .277, .160, .107, .009, .026, -.006),
   crease(-.172, .213, -.162, -.127, .013, .026, .009),
@@ -90,6 +101,10 @@ function shape(x, y, z) {
   const frontHeight = front > 0 ? foldHeight(x, y, frontFolds) : 0;
   const rearHeight = front < 1 ? foldHeight(x, y, backFolds) : 0;
   let folds = rearHeight * (1 - front) + frontHeight * front;
+  // A fold takes up length in the plane of the panel as well as lifting it.
+  // Relax the shoulder yarn diagonally towards the free centre of the body.
+  const upperBody = smooth(y,-.20,-.03)*(1-smooth(y,.252,.302))*(1-smooth(side,.147,.193));
+  const takeUp = upperBody * (frontHeight*front - rearHeight*(1-front));
 
   // The loose centre drops under its own weight. Folds widen toward the hem
   // and tighten where they meet an armhole or the lower side seam.
@@ -129,8 +144,8 @@ function shape(x, y, z) {
   return [
     x * horizontal + .004 * hem * Math.sin(5.1 * y + .1)
       + Math.sign(x) * folds * .24 * (1 - Math.abs(face)) * smooth(side, .12, .20)
-      + turnX + Math.sign(x)*rolledSeam*radialX/.060,
-    .95 * y - shoulderDrop + hemLift - neckOpening,
+      + turnX + Math.sign(x)*rolledSeam*radialX/.060 + .29*takeUp,
+    .95 * y - shoulderDrop + hemLift - neckOpening - .40*upperBody*folds,
     z * (1 - .105 * hem) + face * (folds + edgePucker) + .003 * hem * Math.sin(12 * x + 4 * y)
       + turnZ + rolledSeam*radialZ/.065,
   ];
@@ -157,7 +172,8 @@ function refine(panel) {
     function midpoint(a,b){
       const y = (panel.points[a][1] + panel.points[b][1]) / 2;
       const sleeveEdge = y > -.035 && Math.abs(panel.points[a][0]+panel.points[b][0])*.5 > .181;
-      const edgeLimit = sleeveEdge ? .006 : y < -.10 || y > .18 ? .0115 : .015;
+      const upperTorso = y > -.14 && y < .30;
+      const edgeLimit = sleeveEdge ? .006 : upperTorso ? .009 : .0115;
       if (distance(panel.points[a],panel.points[b]) <= edgeLimit) return -1;
       const key=a<b ? a+':'+b : b+':'+a;
       if(edges.has(key))return edges.get(key);
@@ -243,6 +259,7 @@ function grainCoordinates(source, mesh) {
           mesh.points.push(mesh.points[index]);
           mesh.normals.push(mesh.normals[index]);
           mesh.shades.push(mesh.shades[index]);
+          mesh.ink.push(mesh.ink[index]);
           mesh.uv.push(uv);
         }
         mesh.indices[offset + k] = duplicates.get(key);
@@ -254,10 +271,14 @@ function grainCoordinates(source, mesh) {
 const built = panels.map((source, i) => {
   refine(source);
   const out = blank(names[i]);
+  out.ink = [];
   out.indices = source.indices.slice();
   for (let k = 0; k < source.points.length; k++) {
     const p = source.points[k], n = source.normals[k];
     out.points.push(shape(...p));
+    // Store print placement on the relaxed pattern, before folds take up
+    // horizontal and vertical length. The ink will travel with these vertices.
+    out.ink.push([p[0]*1.22+.5,p[1]*.95+.5]);
     out.normals.push(shapedNormal(p, n));
     out.shades.push(i === 0 ? .93 : 1);
     out.uv.push([0, 0]);
@@ -304,7 +325,12 @@ function recompute(mesh){
 }
 
 const collar=blank('Rib-knit neck binding');
-const collarSegments=800, bands=13;
+// Start inside the opening, turn over the lip, then lay the rib flat against
+// the jersey. Values in each row are radial offset and height in metres.
+const lip = [[-.0015,-.0035],[-.0021,-.0012],[-.0020,.0008],
+  [-.0014,.0021],[-.0005,.0028],[.0005,.0030],[.0018,.0027]];
+const bandWidth = .021;
+const collarSegments = 840, faceRows = 15, bands = lip.length + faceRows;
 const centerZ=-.041;
 for(let i=0;i<collarSegments;i++){
   const angle=i*TAU/collarSegments,cos=Math.cos(angle),sin=Math.sin(angle);
@@ -317,20 +343,35 @@ for(let i=0;i<collarSegments;i++){
     else lower = middle;
   }
   for(let j=0;j<bands;j++){
-    const across=j/(bands-1),r=inner+.0018+.019*across;
-    const x=r*cos,z=centerZ+r*sin,sy=surface(x,z);
-    if(!Number.isFinite(sy))throw Error('Could not fit neck binding to shoulder');
-    const rib=.5+.5*Math.cos(angle*200);
-    const lift=.0010+Math.sin(Math.PI*across)*(.0014+.00055*rib);
-    const p=shape(x,sy+lift,z);
-    vertex(collar,p,[0,1,0],.84+.065*rib,24*i/collarSegments,across*.48);
+    const t = Math.max(0,j-lip.length+1)/faceRows;
+    const offset = j<lip.length ? lip[j][0] : .0018+(bandWidth-.0018)*t;
+    const anchor = Math.max(.0018,offset);
+    const sy = surface((inner+anchor)*cos,centerZ+(inner+anchor)*sin);
+    if (!Number.isFinite(sy)) throw Error('Missing neck binding surface');
+    // The roll returns into the neck opening where the body has no surface.
+    const rib = .5+.5*Math.cos(168*angle + .45*Math.sin(5*angle)+.52*t);
+    const envelope = j<lip.length ? smooth(j,0,4) : 1-smooth(t,.79,1);
+    const seat = j<lip.length ? lip[j][1] :
+      .00045+.00225*(1-t)+.00042*Math.sin(Math.PI*t)-.00050*bell((t-.83)/.065);
+    const lift = seat+envelope*(.00051*rib+.00022*Math.sin(13*angle+.8*t));
+    const r = inner+offset;
+    const point = shape(r*cos,sy+lift,centerZ+r*sin);
+    const shade = .90+.072*envelope*rib-.045*(j<lip.length ? 1-smooth(j,0,4) : 0);
+    vertex(collar,point,[0,1,0],shade,16*i/collarSegments,(offset+.005)/.040);
   }
 }
 for(let i=0;i<collarSegments;i++)for(let j=0;j<bands-1;j++){
   const a=i*bands+j,b=((i+1)%collarSegments)*bands+j;
   quad(collar,a,b,b+1,a+1);
 }
-recompute(collar); built.push(collar);
+recompute(collar);
+// Keep the knit UV repeat continuous on the closing strip without splitting its normals.
+const collarWrap = collar.points.length;
+for (let j=0;j<bands;j++) vertex(collar,collar.points[j],collar.normals[j],collar.shades[j],16,collar.uv[j][1]);
+for (let k=collar.indices.length-6*(bands-1);k<collar.indices.length;k++) {
+  if (collar.indices[k]<bands) collar.indices[k]+=collarWrap;
+}
+built.push(collar);
 
 const stitches=blank('Twin needle hems and shoulder stitching');
 // Interpolated actual surface contours with short, slightly proud thread segments.
@@ -518,5 +559,5 @@ for (const sign of [-1,1]) {
   stitchLine(path,normals,true,sleeveThread);
 }
 built.push(sleeveThread);
-await writeGarment(new URL('field-tee-v3.glb',directory),built,MeshoptEncoder,directory);
+await writeGarment(new URL('field-tee-v4.glb',directory),built,MeshoptEncoder,directory);
 console.log(built.map(m=>m.name+': '+m.points.length+' vertices').join('\n'));

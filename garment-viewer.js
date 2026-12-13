@@ -99,6 +99,7 @@ function mount(host) {
   // The inks are sampled on the same fragments as the cotton. Normal/roughness
   // lighting continues through the artwork, even at oblique angles or close up.
   function addPrintLayer(material) {
+    material.defines = { ...material.defines, USE_UV1: 1 };
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms,uniform);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `
@@ -107,7 +108,7 @@ function mount(host) {
         varying vec3 garmentDirection;`)
         .replace('#include <begin_vertex>', `
         #include <begin_vertex>
-        garmentPoint = position * 0.00002;
+        garmentPoint = vec3(uv1 - 0.5, position.z * 0.00002);
         garmentDirection = normal;`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
         #include <common>
@@ -149,7 +150,7 @@ function mount(host) {
         #include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.86, inkCoverage * 0.72);`);
     };
-    material.customProgramCacheKey=()=> 'bulbul-jersey-ink-v2';
+    material.customProgramCacheKey=()=> 'bulbul-pattern-ink-v4';
   }
   function loadInk(file) {
     if (textures.has(file)) return textures.get(file);
@@ -206,7 +207,7 @@ function mount(host) {
     print: { width: .40, height: .41, y: .077 },
     fabric: { width: .16, height: .13, y: -.214 },
     sleeve: { width: .245, height: .225, y: .089 },
-    collar: { width: .33, height: .19, y: .283 },
+    collar: { width: .278, height: .150, y: .278 },
     hem: { width: .28, height: .15, y: -.289 },
   };
   function frameCamera() {

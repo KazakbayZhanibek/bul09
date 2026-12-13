@@ -9,6 +9,7 @@
 
   section.setAttribute('aria-labelledby', 'studio-title');
   section.innerHTML = `
+    <span id="studio-collar" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-sleeve" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-fabric" class="studio-anchor" aria-hidden="true"></span>
     <div class="studio-inner" id="view3d">
@@ -43,7 +44,7 @@
         </div>
         <div class="studio-board" data-mode="pending">
           <div class="studio-viewport">
-            <div id="shirt3d" data-model-src="assets/models/field-tee-v3.glb" aria-label="Объёмная модель футболки"></div>
+            <div id="shirt3d" data-model-src="assets/models/field-tee-v4.glb" aria-label="Объёмная модель футболки"></div>
             <div class="studio-poster" hidden><img src="assets/editorial/horse-khaki.webp" alt="Футболка «Всадник», цвет хаки, вид со спины" loading="lazy" decoding="async"></div>
             <span class="studio-frame" aria-hidden="true"></span>
             <span class="studio-view-caption" aria-hidden="true">${selected.name} · ${colors[colorIndex].name}</span>
@@ -78,7 +79,7 @@
   const instructions = section.querySelector('.studio-heading p');
   const rotationInstructions = instructions.innerHTML;
   const colorName = section.querySelector('.studio-color-name');
-  const moduleURL = new URL('garment-viewer.js?v=3', document.currentScript.src);
+  const moduleURL = new URL('garment-viewer.js?v=4', document.currentScript.src);
   const zoom = section.querySelector('.studio-zoom');
   const inspection = section.querySelector('.studio-inspection');
   let pendingSide;
@@ -106,8 +107,9 @@
     if (target) selectInspection(target.dataset.area);
   });
   function inspectFromHash() {
-    const area = { '#studio-fabric': 'fabric', '#studio-sleeve': 'sleeve' }[location.hash];
+    const area = { '#studio-collar': 'collar', '#studio-fabric': 'fabric', '#studio-sleeve': 'sleeve' }[location.hash];
     if (!area) return;
+    if (area === 'collar') window.Bulbul3D?.setSide('front');
     toggleDetail(true);
     selectInspection(area);
   }

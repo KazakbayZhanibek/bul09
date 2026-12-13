@@ -23,6 +23,9 @@ knit maps. The material and print respond to studio lighting together.
 The field-tee-v3.glb edition adds asymmetric sleeve folds, a slight twist
 at the open cuffs and raised stitching around the sleeve caps.
 
+The field-tee-v4.glb edition adds a turned rib-knit neck opening, new chest
+and back folds and artwork coordinates that follow the drape of the panels.
+
 Source geometry and modifications are identified here for redistribution.
 The model illustrates a collection concept. The source author does not
 endorse the adaptation.

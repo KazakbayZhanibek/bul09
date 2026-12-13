@@ -76,6 +76,7 @@ export async function writeGarment(file, panels, encoder, imageDirectory) {
     const count = panel.points.length;
     const pos = new Int16Array(count * 4), normal = new Int8Array(count * 4);
     const uv = new Float32Array(count * 2), color = new Uint8Array(count * 4);
+    const ink = new Uint16Array(count * 2);
     const min = [32767,32767,32767], max = [-32768,-32768,-32768];
     for (let i = 0; i < count; i++) {
       for (let k = 0; k < 3; k++) {
@@ -84,6 +85,12 @@ export async function writeGarment(file, panels, encoder, imageDirectory) {
         pos[i*4+k] = coord; min[k] = Math.min(min[k],coord); max[k] = Math.max(max[k],coord);
         normal[i*4+k] = Math.round(panel.normals[i][k] * 127);
         color[i*4+k] = Math.round(255 * panel.shades[i]);
+      }
+      // All trim vertices use the unused corner of the artwork atlas.
+      // The body carries fixed coordinates from the unsuspended pattern.
+      if (panel.ink) {
+        ink[i*2] = Math.round(65535 * panel.ink[i][0]);
+        ink[i*2+1] = Math.round(65535 * panel.ink[i][1]);
       }
       color[i*4+3] = 255;
       uv[i*2] = Math.round(panel.uv[i][0] * 1024) / 1024;
@@ -94,6 +101,7 @@ export async function writeGarment(file, panels, encoder, imageDirectory) {
       POSITION:accessor(pos,count,8,'VEC3',5122,{min,max}),
       NORMAL:accessor(normal,count,4,'VEC3',5120,{normalized:true}),
       TEXCOORD_0:accessor(uv,count,8,'VEC2',5126),
+      TEXCOORD_1:accessor(ink,count,4,'VEC2',5123,{normalized:true}),
       COLOR_0:accessor(color,count,4,'VEC4',5121,{normalized:true}),
     };
     const indices = accessor(new Uint16Array(panel.indices),panel.indices.length,2,'SCALAR',5123);
