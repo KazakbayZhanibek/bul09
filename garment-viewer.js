@@ -205,6 +205,7 @@ function mount(host) {
     full: { width: .88, height: .81, y: 0 },
     print: { width: .40, height: .41, y: .077 },
     fabric: { width: .16, height: .13, y: -.214 },
+    sleeve: { width: .245, height: .225, y: .089 },
     collar: { width: .33, height: .19, y: .283 },
     hem: { width: .28, height: .15, y: -.289 },
   };
@@ -214,6 +215,9 @@ function mount(host) {
     // The lower flank catches both the jersey loops and the turn of a fold.
     let x = state.detail && state.inspection === 'fabric' ? -.105 : 0;
     if (state.detail) {
+      if (state.inspection === 'sleeve') {
+        x = .267 * Math.abs(Math.cos(state.ry));
+      }
       if (state.inspection === 'print') {
         // The chest mark is smaller and sits off-centre. Track it through a turn.
         const direction = Math.cos(state.ry);

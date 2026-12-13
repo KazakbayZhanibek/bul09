@@ -69,6 +69,19 @@ function foldHeight(x, y, folds) {
   return height;
 }
 
+// Tension travels from the underarm towards the free edge. The two sleeves
+// hang at different angles, so neither side repeats the other's folds.
+const sleeveFront = [
+  crease(-.190,.093,-.291,.015,.010,.015,.008),
+  crease(-.213,.162,-.300,.052,.007,.020,-.006),
+  crease(.190,.094,.282,.029,.012,.018,-.007),
+  crease(.229,.190,.316,.056,.008,.023,.008),
+];
+const sleeveBack = [
+  crease(-.192,.102,-.295,.048,.008,.019,-.008),
+  crease(.204,.140,.306,.025,.010,.019,-.009),
+];
+const capCenter = .242, capHeight = .100, capSlope = 2.1;
 function shape(x, y, z) {
   const side = Math.abs(x), outer = smooth(side, .155, .305);
   const front = smooth(z, -.052, .057);
@@ -94,6 +107,15 @@ function shape(x, y, z) {
   folds += sleeve * (.0105 * bell(ridge / .024) - .005 * bell((ridge + .023) / .023));
   const tuck = .092 + (x > 0 ? -.012 : .019) + .48 * (side - .225) + .012 * front;
   folds += sleeve * .0045 * bell((y - tuck) / .030);
+  const capDistance = (y - capHeight - capSlope * (side - capCenter)) / Math.hypot(1,capSlope);
+  const cap = smooth(side,.172,.200) * smooth(y,-.044,-.011) * (1-smooth(y,.230,.260));
+  const rolledSeam = cap * (.0018 * bell(capDistance/.0032) - .0008 * bell((capDistance+.004)/.003));
+  folds += front * foldHeight(x,y,sleeveFront) + (1-front) * foldHeight(x,y,sleeveBack);
+  const twist = sleeve * (1-smooth(y,.026,.191)) * (x < 0 ? -.11 : .075);
+  const sleeveZ = x < 0 ? -.033 : -.021;
+  const radialX = side - sleeveCentre, radialZ = z - sleeveZ;
+  const turnX = Math.sign(x) * (radialX*(Math.cos(twist)-1) - radialZ*Math.sin(twist));
+  const turnZ = radialX*Math.sin(twist) + radialZ*(Math.cos(twist)-1);
 
   // The hem has a slightly stiffer turned edge and uneven settling at either
   // side. Preserve its roundness and let a fine pucker run across the stitch.
@@ -106,9 +128,11 @@ function shape(x, y, z) {
   const horizontal = 1.22 + .048 * hem - .052 * outer;
   return [
     x * horizontal + .004 * hem * Math.sin(5.1 * y + .1)
-      + Math.sign(x) * folds * .24 * (1 - Math.abs(face)) * smooth(side, .12, .20),
+      + Math.sign(x) * folds * .24 * (1 - Math.abs(face)) * smooth(side, .12, .20)
+      + turnX + Math.sign(x)*rolledSeam*radialX/.060,
     .95 * y - shoulderDrop + hemLift - neckOpening,
-    z * (1 - .105 * hem) + face * (folds + edgePucker) + .003 * hem * Math.sin(12 * x + 4 * y),
+    z * (1 - .105 * hem) + face * (folds + edgePucker) + .003 * hem * Math.sin(12 * x + 4 * y)
+      + turnZ + rolledSeam*radialZ/.065,
   ];
 }
 
@@ -132,7 +156,8 @@ function refine(panel) {
     const next=[],edges=new Map();
     function midpoint(a,b){
       const y = (panel.points[a][1] + panel.points[b][1]) / 2;
-      const edgeLimit = y < -.10 || y > .18 ? .0115 : .015;
+      const sleeveEdge = y > -.035 && Math.abs(panel.points[a][0]+panel.points[b][0])*.5 > .181;
+      const edgeLimit = sleeveEdge ? .006 : y < -.10 || y > .18 ? .0115 : .015;
       if (distance(panel.points[a],panel.points[b]) <= edgeLimit) return -1;
       const key=a<b ? a+':'+b : b+':'+a;
       if(edges.has(key))return edges.get(key);
@@ -309,7 +334,7 @@ recompute(collar); built.push(collar);
 
 const stitches=blank('Twin needle hems and shoulder stitching');
 // Interpolated actual surface contours with short, slightly proud thread segments.
-function stitchLine(points,upVectors,closed=true) {
+function stitchLine(points,upVectors,closed=true,thread=stitches) {
   let cursor=0;
   const lengths=[],segments=closed?points.length:points.length-1;
   for(let i=0;i<segments;i++){const len=distance(points[i],points[(i+1)%points.length]);lengths.push([cursor,len]);cursor+=len;}
@@ -322,17 +347,17 @@ function stitchLine(points,upVectors,closed=true) {
   }
   for(let i=0;i<count;i++){
     const [start,n]=at((i+.07)*cursor/count),[end]=at((i+.93)*cursor/count);
-    const along=normalize(add(end,start,-1)),lateral=normalize(cross(n,along)),base=stitches.points.length;
+    const along=normalize(add(end,start,-1)),lateral=normalize(cross(n,along)),base=thread.points.length;
     for(const [t,width,height] of [[0,.00015,.00016],[.20,.00041,.00052],[.82,.00041,.00052],[1,.00015,.00016]]){
       const center=start.map((v,k)=>v+(end[k]-v)*t);
       for(let s=0;s<4;s++){
         const a=s*TAU/4,radial=lateral.map((v,k)=>v*Math.cos(a)+n[k]*Math.sin(a));
         const pos=add(add(center,n,height),radial,width);
-        vertex(stitches,pos,normalize(radial),.84+.12*Math.max(0,Math.sin(a)),i*.10+t*.1,s/4);
+        vertex(thread,pos,normalize(radial),.84+.12*Math.max(0,Math.sin(a)),i*.10+t*.1,s/4);
       }
     }
     for(let a=0;a<3;a++)for(let s=0;s<4;s++){
-      const p=base+a*4+s,q=base+a*4+(s+1)%4;quad(stitches,p,q,q+4,p+4);
+      const p=base+a*4+s,q=base+a*4+(s+1)%4;quad(thread,p,q,q+4,p+4);
     }
   }
 }
@@ -400,7 +425,12 @@ function hemRows(cx, cz, tilt, segments, includesSource, maxRadius) {
         }
         if (hits.length !== 2) continue;
         slice.lines.push(hits);
-        if (panelIndex === 0) slice.edge = Math.min(slice.edge, hits[0].h, hits[1].h);
+        if (panelIndex === 0) {
+          for (const hit of hits) if (hit.h < slice.edge) {
+            slice.edge = hit.h;
+            slice.edgeRadius = hit.r;
+          }
+        }
       }
     }
   }
@@ -408,17 +438,22 @@ function hemRows(cx, cz, tilt, segments, includesSource, maxRadius) {
     const path = [], up = [];
     for (const slice of slices) {
       const h = slice.edge + offset;
-      let radius = 0, surfacePoint, surfaceNormal;
+      const hits = [];
       for (const [a,b] of slice.lines) {
         if ((a.h < h) === (b.h < h)) continue;
         const t = (h - a.h) / (b.h - a.h);
         const r = a.r + t * (b.r - a.r);
-        if (r <= radius) continue;
-        radius = r;
-        surfacePoint = mix(a.p, b.p, t);
-        surfaceNormal = normalize(mix(a.n, b.n, t));
+        hits.push({r,a,b,t});
       }
-      if (!surfacePoint) throw Error('No cloth at hem stitch, centre ' + cx + ', offset ' + offset);
+      if (!hits.length) throw Error('No cloth at hem stitch, centre ' + cx + ', offset ' + offset);
+      // A ray through the inside of the sleeve can also hit the torso.
+      // Use the surface nearest the turned cuff, including its outer layer.
+      const nearest = hits.reduce((p,q) =>
+        Math.abs(q.r-slice.edgeRadius)<Math.abs(p.r-slice.edgeRadius) ? q : p);
+      const {a,b,t} = hits.filter(hit => hit.r <= nearest.r+.0035)
+        .reduce((p,q) => q.r > p.r ? q : p);
+      const surfacePoint = mix(a.p,b.p,t);
+      let surfaceNormal = normalize(mix(a.n,b.n,t));
       // Normals at the overlap can point toward the inside of the hem.
       if (surfaceNormal[0] * slice.cos + surfaceNormal[2] * slice.sin < 0) {
         surfaceNormal = surfaceNormal.map(v => -v);
@@ -435,5 +470,53 @@ for (const sign of [-1,1]) {
     p => p[0] * sign > .18 && p[1] > -.07 && p[1] < .105, .117);
 }
 built.push(stitches);
-await writeGarment(new URL('field-tee-v2.glb',directory),built,MeshoptEncoder,directory);
+// Slice the sleeve cap in pattern space and carry the intersections onto the
+// draped triangles, so the thread stays on the garment through every fold.
+const sleeveThread = blank('Set-in sleeve topstitching');
+const mix = (a,b,t) => a.map((v,k) => v+(b[k]-v)*t);
+for (const sign of [-1,1]) {
+  const centerZ = sign < 0 ? -.033 : -.021;
+  const contour = [];
+  for (const [index,panel] of panels.entries()) {
+    const mesh = built[index];
+    for (let i=0; i<panel.indices.length; i+=3) {
+      const corners = panel.indices.slice(i,i+3);
+      if (corners.every(k => sign*panel.points[k][0] < .15)) continue;
+      const hits = [];
+      for (let j=0;j<3;j++) {
+        const a=corners[j], b=corners[(j+1)%3], p=panel.points[a], q=panel.points[b];
+        const height = v => v[1]-capHeight-capSlope*(sign*v[0]-capCenter);
+        const da=height(p), db=height(q);
+        if ((da<0)===(db<0)) continue;
+        const t=da/(da-db), source=mix(p,q,t);
+        hits.push({x:sign*source[0]-capCenter,z:source[2]-centerZ,
+          position:mix(mesh.points[a],mesh.points[b],t),normal:mix(mesh.normals[a],mesh.normals[b],t)});
+      }
+      if (hits.length===2) contour.push(hits);
+    }
+  }
+  const path=[], normals=[];
+  for (let i=0;i<320;i++) {
+    const angle=(i+.5)*TAU/320, u=Math.cos(angle), v=Math.sin(angle);
+    const hits=[];
+    for (const [a,b] of contour) {
+      const da=a.x*v-a.z*u, db=b.x*v-b.z*u;
+      if ((da<0)===(db<0)) continue;
+      const t=da/(da-db), radius=(a.x+(b.x-a.x)*t)*u+(a.z+(b.z-a.z)*t)*v;
+      if (radius>0 && radius<.10) hits.push({radius,t,a,b});
+    }
+    hits.sort((a,b)=>a.radius-b.radius);
+    if (!hits.length) throw Error('Open sleeve cap contour');
+    // The folded underside may have a second skin. Stay on the sleeve wall
+    // that encloses this axis, and take its outward face at the overlap.
+    const {a,b,t}=hits.filter(hit=>hit.radius<hits[0].radius+.003).at(-1);
+    let n=normalize(mix(a.normal,b.normal,t));
+    if (n[0]*sign*u+n[2]*v<0) n=n.map(k=>-k);
+    path.push(add(mix(a.position,b.position,t),n,.00030));
+    normals.push(n);
+  }
+  stitchLine(path,normals,true,sleeveThread);
+}
+built.push(sleeveThread);
+await writeGarment(new URL('field-tee-v3.glb',directory),built,MeshoptEncoder,directory);
 console.log(built.map(m=>m.name+': '+m.points.length+' vertices').join('\n'));

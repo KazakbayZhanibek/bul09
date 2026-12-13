@@ -9,6 +9,7 @@
 
   section.setAttribute('aria-labelledby', 'studio-title');
   section.innerHTML = `
+    <span id="studio-sleeve" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-fabric" class="studio-anchor" aria-hidden="true"></span>
     <div class="studio-inner" id="view3d">
       <div class="studio-heading">
@@ -42,7 +43,7 @@
         </div>
         <div class="studio-board" data-mode="pending">
           <div class="studio-viewport">
-            <div id="shirt3d" data-model-src="assets/models/field-tee-v2.glb" aria-label="Объёмная модель футболки"></div>
+            <div id="shirt3d" data-model-src="assets/models/field-tee-v3.glb" aria-label="Объёмная модель футболки"></div>
             <div class="studio-poster" hidden><img src="assets/editorial/horse-khaki.webp" alt="Футболка «Всадник», цвет хаки, вид со спины" loading="lazy" decoding="async"></div>
             <span class="studio-frame" aria-hidden="true"></span>
             <span class="studio-view-caption" aria-hidden="true">${selected.name} · ${colors[colorIndex].name}</span>
@@ -52,6 +53,7 @@
             <button type="button" data-area="print" aria-pressed="true">Принт</button>
             <button type="button" data-area="fabric" aria-pressed="false">Ткань</button>
             <button type="button" data-area="collar" aria-pressed="false">Ворот</button>
+            <button type="button" data-area="sleeve" aria-pressed="false">Рукав</button>
             <button type="button" data-area="hem" aria-pressed="false">Подол</button>
           </div>
           <div class="studio-tools">
@@ -76,7 +78,7 @@
   const instructions = section.querySelector('.studio-heading p');
   const rotationInstructions = instructions.innerHTML;
   const colorName = section.querySelector('.studio-color-name');
-  const moduleURL = new URL('garment-viewer.js?v=2', document.currentScript.src);
+  const moduleURL = new URL('garment-viewer.js?v=3', document.currentScript.src);
   const zoom = section.querySelector('.studio-zoom');
   const inspection = section.querySelector('.studio-inspection');
   let pendingSide;
@@ -103,17 +105,17 @@
     const target = event.target.closest('[data-area]');
     if (target) selectInspection(target.dataset.area);
   });
-  function inspectFabric() {
+  function inspectFromHash() {
+    const area = { '#studio-fabric': 'fabric', '#studio-sleeve': 'sleeve' }[location.hash];
+    if (!area) return;
     toggleDetail(true);
-    selectInspection('fabric');
+    selectInspection(area);
   }
-  window.addEventListener('hashchange', () => {
-    if (location.hash === '#studio-fabric') inspectFabric();
-  });
+  window.addEventListener('hashchange', inspectFromHash);
   document.addEventListener('click', event => {
     if (location.hash === '#studio-fabric' && !event.defaultPrevented &&
         !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
-        event.target.closest('a[href="#studio-fabric"]')) inspectFabric();
+        event.target.closest('a[href="#studio-fabric"]')) inspectFromHash();
   });
 
   function updatePoster() {
@@ -190,7 +192,7 @@
     front.textContent = 'Спереди';
     tools.append(controls);
     setProduct(selected.id, colorIndex, pendingSide);
-    if (location.hash === '#studio-fabric') inspectFabric();
+    inspectFromHash();
   }, { once: true });
   window.addEventListener('bulbul3dpresented', showModel);
   window.addEventListener('bulbul3derror', showStatic);

@@ -20,6 +20,9 @@ and lower body. Its stitching follows the reshaped fabric. Yarn color,
 surface normals and roughness are embedded as procedural single-jersey
 knit maps. The material and print respond to studio lighting together.
 
+The field-tee-v3.glb edition adds asymmetric sleeve folds, a slight twist
+at the open cuffs and raised stitching around the sleeve caps.
+
 Source geometry and modifications are identified here for redistribution.
 The model illustrates a collection concept. The source author does not
 endorse the adaptation.
