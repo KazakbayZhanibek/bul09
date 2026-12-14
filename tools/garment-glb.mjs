@@ -107,7 +107,7 @@ export async function writeGarment(file, panels, encoder, imageDirectory) {
     const indices = accessor(new Uint16Array(panel.indices),panel.indices.length,2,'SCALAR',5123);
     const mesh = gltf.meshes.push({ name:panel.name, primitives:[{ attributes, indices, material:0 }] })-1;
     gltf.scenes[0].nodes.push(gltf.nodes.length);
-    gltf.nodes.push({ name:panel.name, mesh, scale:[unit,unit,unit], translation:origin });
+    gltf.nodes.push({ name:panel.name, mesh, scale:[unit,unit,unit], translation:origin, extras:panel.extras });
   }
   for (const name of ['jersey-v2-normal.png','jersey-v2-roughness.png','jersey-v2-dye.png']) {
     const bytes = await readFile(new URL(name,imageDirectory));

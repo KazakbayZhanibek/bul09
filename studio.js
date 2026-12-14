@@ -9,6 +9,7 @@
 
   section.setAttribute('aria-labelledby', 'studio-title');
   section.innerHTML = `
+    <span id="studio-inside" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-hem" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-side" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-collar" class="studio-anchor" aria-hidden="true"></span>
@@ -46,11 +47,12 @@
         </div>
         <div class="studio-board" data-mode="pending">
           <div class="studio-viewport">
-            <div id="shirt3d" data-model-src="assets/models/field-tee-v5.glb" aria-label="Объёмная модель футболки"></div>
+            <div id="shirt3d" data-model-src="assets/models/field-tee-v6.glb" aria-label="Объёмная модель футболки"></div>
             <div class="studio-poster" hidden><img src="assets/editorial/horse-khaki.webp" alt="Футболка «Всадник», цвет хаки, вид со спины" loading="lazy" decoding="async"></div>
             <span class="studio-frame" aria-hidden="true"></span>
             <span class="studio-view-caption" aria-hidden="true">${selected.name} · ${colors[colorIndex].name}</span>
             <button type="button" class="studio-zoom" aria-pressed="false"><span class="studio-lens" aria-hidden="true"></span><span>Крупный план</span></button>
+            <button type="button" class="hem-reverse" aria-pressed="false">Изнанка</button>
           </div>
           <div class="studio-inspection" role="group" aria-label="Деталь крупным планом" hidden>
             <button type="button" data-area="print" aria-pressed="true">Принт</button>
@@ -82,9 +84,11 @@
   const instructions = section.querySelector('.studio-heading p');
   const rotationInstructions = instructions.innerHTML;
   const colorName = section.querySelector('.studio-color-name');
-  const moduleURL = new URL('garment-viewer.js?v=5', document.currentScript.src);
+  const moduleURL = new URL('garment-viewer.js?v=6', document.currentScript.src);
   const zoom = section.querySelector('.studio-zoom');
   const inspection = section.querySelector('.studio-inspection');
+  const reverse = section.querySelector('.hem-reverse');
+  reverse.addEventListener('click', () => selectInspection(board.dataset.area === 'inside' ? 'hem' : 'inside'));
   let pendingSide;
 
   function updateCaption() {
@@ -101,8 +105,10 @@
 
   function selectInspection(area) {
     window.Bulbul3D?.setInspection(area);
+    board.dataset.area = area;
+    reverse.setAttribute('aria-pressed', String(area === 'inside'));
     inspection.querySelectorAll('button').forEach(button => {
-      button.setAttribute('aria-pressed', String(button.dataset.area === area));
+      button.setAttribute('aria-pressed', String(button.dataset.area === (area === 'inside' ? 'hem' : area)));
     });
   }
   inspection.addEventListener('click', event => {
@@ -110,7 +116,7 @@
     if (target) selectInspection(target.dataset.area);
   });
   function inspectFromHash() {
-    const area = { '#studio-hem': 'hem', '#studio-side': 'side', '#studio-collar': 'collar', '#studio-fabric': 'fabric', '#studio-sleeve': 'sleeve' }[location.hash];
+    const area = { '#studio-inside': 'inside', '#studio-hem': 'hem', '#studio-side': 'side', '#studio-collar': 'collar', '#studio-fabric': 'fabric', '#studio-sleeve': 'sleeve' }[location.hash];
     if (!area) return;
     if (area === 'collar' || area === 'hem') window.Bulbul3D?.setSide('front');
     toggleDetail(true);

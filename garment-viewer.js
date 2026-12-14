@@ -211,8 +211,22 @@ function mount(host) {
     side: { width: .225, height: .222, y: -.257 },
     hem: { width: .28, height: .15, y: -.289 },
   };
+  let hemRing;
+  const horizontalAxis = new THREE.Vector3(1,0,0);
+  const reverseTarget = new THREE.Vector3();
   function frameCamera() {
-    const frame = windows[state.detail ? state.inspection : 'full'];
+    if (state.detail && state.inspection === 'inside' && hemRing) {
+      const angle = THREE.MathUtils.euclideanModulo(state.ry - Math.PI/2, 2*Math.PI);
+      const j = angle*hemRing.length/(2*Math.PI), i = Math.floor(j);
+      const a=hemRing[i], b=hemRing[(i+1)%hemRing.length], t=j-i;
+      const y=THREE.MathUtils.lerp(a[1],b[1],t), z=-THREE.MathUtils.lerp(a[0],b[0],t);
+      reverseTarget.set(0,y,z).applyAxisAngle(horizontalAxis,state.rx);
+      camera.position.set(0,y-.028,z+.092).applyAxisAngle(horizontalAxis,state.rx);
+      camera.lookAt(reverseTarget);
+      shadow.visible=false;
+      return;
+    }
+    const frame = windows[state.detail ? state.inspection : 'full'] || windows.hem;
     let {width, height, y} = frame;
     // The lower flank catches both the jersey loops and the turn of a fold.
     let x = state.detail && state.inspection === 'fabric' ? -.105 : 0;
@@ -271,7 +285,7 @@ function mount(host) {
     invalidate();
   }
   function setInspection(area) {
-    if (!Object.hasOwn(windows, area) || area === 'full') return;
+    if (area !== 'inside' && (!Object.hasOwn(windows, area) || area === 'full')) return;
     state.inspection = area;
     if (area === 'side') {
       state.ry = -Math.PI/2 + .21;
@@ -326,6 +340,7 @@ function mount(host) {
     garment=gltf.scene;garment.position.set(-.006025,-1.275451,.002473);
     garment.traverse(node=>{
       if(!node.isMesh)return;
+      if(node.userData.hemInspectionRing) hemRing=node.userData.hemInspectionRing;
       if(!fabric){
         fabric=node.material;addPrintLayer(fabric);
         for (const texture of [fabric.map, fabric.normalMap, fabric.roughnessMap]) {
@@ -333,7 +348,7 @@ function mount(host) {
         }
       }
     });
-    updateColor();pivot.add(garment);invalidate();
+    updateColor();pivot.add(garment);frameCamera();invalidate();
   }
   function loop(time){
     frame=0;

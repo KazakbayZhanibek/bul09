@@ -82,7 +82,8 @@
   touch-action: pan-y;
 }
 
-.studio-zoom {
+.studio-zoom,
+.hem-reverse {
   position: absolute;
   top: clamp(18px, 2.1vw, 31px);
   right: clamp(18px, 2.1vw, 31px);
@@ -97,6 +98,18 @@
   border: 1px solid #79796c;
   font: 13px/1 Arial, sans-serif;
 }
+
+.hem-reverse {
+  display: none;
+  top: auto;
+  right: auto;
+  bottom: clamp(18px, 2.1vw, 31px);
+  left: clamp(18px, 2.1vw, 31px);
+}
+.studio-board[data-mode="ready"][data-detail="true"]:is([data-area="hem"],[data-area="inside"]) .hem-reverse {
+  display: inline-flex;
+}
+.hem-reverse[aria-pressed="true"] { color: var(--paper); background: var(--ink); }
 
 .studio-lens {
   position: relative;

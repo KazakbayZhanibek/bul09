@@ -29,6 +29,9 @@ and back folds and artwork coordinates that follow the drape of the panels.
 The field-tee-v5.glb edition reshapes the lower side folds, models the inside
 hem facing and its rounded turn, and adds fitted side seams and topstitching.
 
+The field-tee-v6.glb edition adds a continuous looper thread to the reverse
+of the twin-needle hem and inspection targets along the folded edge.
+
 Source geometry and modifications are identified here for redistribution.
 The model illustrates a collection concept. The source author does not
 endorse the adaptation.

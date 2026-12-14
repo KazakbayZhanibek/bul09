@@ -400,7 +400,7 @@ built.push(collar);
 
 const stitches=blank('Twin needle hems and shoulder stitching');
 // Interpolated actual surface contours with short, slightly proud thread segments.
-function stitchLine(points,upVectors,closed=true,thread=stitches) {
+function stitchLine(points,upVectors,closed=true,thread=stitches,thickness=1) {
   let cursor=0;
   const lengths=[],segments=closed?points.length:points.length-1;
   for(let i=0;i<segments;i++){const len=distance(points[i],points[(i+1)%points.length]);lengths.push([cursor,len]);cursor+=len;}
@@ -418,7 +418,7 @@ function stitchLine(points,upVectors,closed=true,thread=stitches) {
       const center=start.map((v,k)=>v+(end[k]-v)*t);
       for(let s=0;s<4;s++){
         const a=s*TAU/4,radial=lateral.map((v,k)=>v*Math.cos(a)+n[k]*Math.sin(a));
-        const pos=add(add(center,n,height),radial,width);
+        const pos=add(add(center,n,height*thickness),radial,width*thickness);
         vertex(thread,pos,normalize(radial),.84+.12*Math.max(0,Math.sin(a)),i*.10+t*.1,s/4);
       }
     }
@@ -555,7 +555,70 @@ function hemRows(cx, cz, tilt, segments, includesSource, maxRadius, bodyHem=fals
     const end=segments*stride+k;
     facing.normals[k]=facing.normals[end]=normalize(add(facing.normals[k],facing.normals[end]));
   }
-  built.push(facing);
+  // Trace the looper on the inside of the facing. Both rails follow its
+  // draped surface at the heights of the two outside needle rows.
+  const rails=slices.map((_,j)=>{
+    const k=j*stride;
+    return [mix(facing.points[k+2],facing.points[k+1],(.0155-.010)/.008),
+      mix(facing.points[k+1],facing.points[k],(.0195-.018)/.002)];
+  });
+  const lengths=[0];
+  for (let j=0;j<segments;j++) {
+    lengths.push(lengths[j]+distance(rails[j][0],rails[(j+1)%segments][0]));
+  }
+  const perimeter=lengths[segments], repeats=Math.round(perimeter/.00365);
+  // Each loop crosses the two needle rows and hooks back through the next
+  // loop. The second leg passes slightly above the first at the crossing.
+  const loop=[[0,.06],[.13,0],[.59,.43],[.98,.92],[.99,1],[.80,.99],
+    [.57,.69],[.29,.23],[.43,.04],[.85,.09]];
+  const guides=[], guideNormals=[];
+  let segment=0;
+  for (let i=0;i<repeats;i++) {
+    for (const [k,[along,across]] of loop.entries()) {
+      const s=(i+along)*perimeter/repeats;
+      // The return leg briefly travels backwards along the facing.
+      while(segment+1<segments && lengths[segment+1]<s) segment++;
+      while(segment>0 && lengths[segment]>s) segment--;
+      const next=(segment+1)%segments, t=(s-lengths[segment])/(lengths[segment+1]-lengths[segment]);
+      const a=mix(rails[segment][0],rails[segment][1],across);
+      const b=mix(rails[next][0],rails[next][1],across);
+      const n=normalize(mix(facing.normals[segment*stride+1],facing.normals[next*stride+1],t));
+      guides.push(add(mix(a,b,t),n,k>=5 && k<=7 ? .00043 : .00023));
+      guideNormals.push(n);
+    }
+  }
+  // Round the bends where the looper turns around each needle thread.
+  const yarn=[], inward=[];
+  for (let i=0;i<guides.length;i++) {
+    const next=(i+1)%guides.length;
+    for (const t of [.22,.78]) {
+      yarn.push(mix(guides[i],guides[next],t));
+      inward.push(normalize(mix(guideNormals[i],guideNormals[next],t)));
+    }
+  }
+  const thread=blank('Coverstitch looper inside lower hem'), sides=5;
+  for (let j=0;j<yarn.length;j++) {
+    const prev=(j+yarn.length-1)%yarn.length,next=(j+1)%yarn.length;
+    const tangent=normalize(add(yarn[next],yarn[prev],-1));
+    const width=normalize(cross(inward[j],tangent)), up=normalize(cross(tangent,width));
+    for (let k=0;k<sides;k++) {
+      const angle=TAU*k/sides, n=add(width.map(x=>x*Math.cos(angle)),up,Math.sin(angle));
+      vertex(thread,add(yarn[j],n,.00024),n,.96,j*.04,k/sides);
+      const a=j*sides+k,b=j*sides+(k+1)%sides;
+      quad(thread,a,b,next*sides+(k+1)%sides,next*sides+k);
+    }
+  }
+  const railNormals=slices.map((_,j)=>facing.normals[j*stride+1]);
+  for (const rail of [0,1]) {
+    stitchLine(rails.map(pair=>pair[rail]),railNormals,true,thread,.59);
+  }
+  // Author camera targets with the seam so the reverse stays in focus as
+  // the viewer turns the shirt, including the deeper front and back folds.
+  facing.extras={hemInspectionRing:rails.filter((_,j)=>j%10===0).map(([a,b])=>{
+    const mid=mix(a,b,.5);
+    return [Math.hypot(mid[0]-cx,mid[2]-cz),mid[1]].map(v=>Number(v.toFixed(5)));
+  })};
+  built.push(facing,thread);
 }
 hemRows(0,-.003,0,650,p=>p[1]<-.28,.30,true);
 for (const sign of [-1,1]) {
@@ -680,5 +743,5 @@ for (const sign of [-1,1]) {
 recompute(sideSeams);
 for (const {path,up} of sideStitchPaths) stitchLine(path,up,false,sideSeams);
 built.push(sideSeams);
-await writeGarment(new URL('field-tee-v5.glb',directory),built,MeshoptEncoder,directory);
+await writeGarment(new URL('field-tee-v6.glb',directory),built,MeshoptEncoder,directory);
 console.log(built.map(m=>m.name+': '+m.points.length+' vertices').join('\n'));
