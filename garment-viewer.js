@@ -208,6 +208,7 @@ function mount(host) {
     fabric: { width: .16, height: .13, y: -.214 },
     sleeve: { width: .245, height: .225, y: .089 },
     collar: { width: .278, height: .150, y: .278 },
+    side: { width: .225, height: .222, y: -.257 },
     hem: { width: .28, height: .15, y: -.289 },
   };
   function frameCamera() {
@@ -216,6 +217,10 @@ function mount(host) {
     // The lower flank catches both the jersey loops and the turn of a fold.
     let x = state.detail && state.inspection === 'fabric' ? -.105 : 0;
     if (state.detail) {
+      if (state.inspection === 'side') {
+        const turn = Math.sin(state.ry);
+        x = -.225 * turn * Math.cos(state.ry) - .012 * turn;
+      }
       if (state.inspection === 'sleeve') {
         x = .267 * Math.abs(Math.cos(state.ry));
       }
@@ -268,6 +273,12 @@ function mount(host) {
   function setInspection(area) {
     if (!Object.hasOwn(windows, area) || area === 'full') return;
     state.inspection = area;
+    if (area === 'side') {
+      state.ry = -Math.PI/2 + .21;
+      state.rx = -.075;
+      pivot.rotation.set(state.rx,state.ry,0);
+      lastInput = performance.now();
+    }
     frameCamera();
     invalidate();
   }

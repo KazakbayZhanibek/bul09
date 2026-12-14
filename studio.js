@@ -9,6 +9,8 @@
 
   section.setAttribute('aria-labelledby', 'studio-title');
   section.innerHTML = `
+    <span id="studio-hem" class="studio-anchor" aria-hidden="true"></span>
+    <span id="studio-side" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-collar" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-sleeve" class="studio-anchor" aria-hidden="true"></span>
     <span id="studio-fabric" class="studio-anchor" aria-hidden="true"></span>
@@ -44,7 +46,7 @@
         </div>
         <div class="studio-board" data-mode="pending">
           <div class="studio-viewport">
-            <div id="shirt3d" data-model-src="assets/models/field-tee-v4.glb" aria-label="Объёмная модель футболки"></div>
+            <div id="shirt3d" data-model-src="assets/models/field-tee-v5.glb" aria-label="Объёмная модель футболки"></div>
             <div class="studio-poster" hidden><img src="assets/editorial/horse-khaki.webp" alt="Футболка «Всадник», цвет хаки, вид со спины" loading="lazy" decoding="async"></div>
             <span class="studio-frame" aria-hidden="true"></span>
             <span class="studio-view-caption" aria-hidden="true">${selected.name} · ${colors[colorIndex].name}</span>
@@ -56,6 +58,7 @@
             <button type="button" data-area="collar" aria-pressed="false">Ворот</button>
             <button type="button" data-area="sleeve" aria-pressed="false">Рукав</button>
             <button type="button" data-area="hem" aria-pressed="false">Подол</button>
+            <button type="button" data-area="side" aria-pressed="false" aria-label="Боковой шов">Бок</button>
           </div>
           <div class="studio-tools">
             <p class="studio-feedback" role="status">Подготавливаем 3D-модель…</p>
@@ -79,7 +82,7 @@
   const instructions = section.querySelector('.studio-heading p');
   const rotationInstructions = instructions.innerHTML;
   const colorName = section.querySelector('.studio-color-name');
-  const moduleURL = new URL('garment-viewer.js?v=4', document.currentScript.src);
+  const moduleURL = new URL('garment-viewer.js?v=5', document.currentScript.src);
   const zoom = section.querySelector('.studio-zoom');
   const inspection = section.querySelector('.studio-inspection');
   let pendingSide;
@@ -107,9 +110,9 @@
     if (target) selectInspection(target.dataset.area);
   });
   function inspectFromHash() {
-    const area = { '#studio-collar': 'collar', '#studio-fabric': 'fabric', '#studio-sleeve': 'sleeve' }[location.hash];
+    const area = { '#studio-hem': 'hem', '#studio-side': 'side', '#studio-collar': 'collar', '#studio-fabric': 'fabric', '#studio-sleeve': 'sleeve' }[location.hash];
     if (!area) return;
-    if (area === 'collar') window.Bulbul3D?.setSide('front');
+    if (area === 'collar' || area === 'hem') window.Bulbul3D?.setSide('front');
     toggleDetail(true);
     selectInspection(area);
   }

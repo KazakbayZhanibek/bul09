@@ -93,6 +93,21 @@ const sleeveBack = [
   crease(.204,.140,.306,.025,.010,.019,-.009),
 ];
 const capCenter = .242, capHeight = .100, capSlope = 2.1;
+// The side join twists slightly as the suspended panels settle. Measure the
+// slack across the join, so each crease continues from front to back.
+function sideJoinZ(y,sign) {
+  return -.018 + .012*Math.sin(6*y + .45*sign) + sign*.009*smooth(y,-.31,-.06);
+}
+const leftFlank = [
+  crease(-.084,-.084,.061,-.182,.0095,.020,.014),
+  crease(.088,-.210,-.041,-.251,.012,.016,-.012),
+  crease(-.071,-.264,.056,-.312,.007,.015,.009),
+];
+const rightFlank = [
+  crease(.076,-.073,-.035,-.166,.009,.023,-.008),
+  crease(-.072,-.186,.073,-.253,.011,.021,.014),
+  crease(.075,-.256,-.050,-.306,.0065,.017,-.010),
+];
 function shape(x, y, z) {
   const side = Math.abs(x), outer = smooth(side, .155, .305);
   const front = smooth(z, -.052, .057);
@@ -141,13 +156,23 @@ function shape(x, y, z) {
   const shoulderDrop = .043 * outer * smooth(y, -.09, .055);
   const neckOpening = .021 * bell(x / .098) * smooth(y, .241, .315) * smooth(z, -.051, .049);
   const horizontal = 1.22 + .048 * hem - .052 * outer;
+  const sideWeight = smooth(side,.128,.180)*(1-smooth(y,-.055,.034));
+  const acrossJoin = z-sideJoinZ(y,Math.sign(x));
+  const flank = sideWeight*foldHeight(acrossJoin,y,x<0 ? leftFlank : rightFlank);
+  const seamPressure = sideWeight * bell(acrossJoin/.013)
+    * (.00065*Math.sin(103*y+19*z) - .0014*bell(acrossJoin/.006));
+  // Doubled cloth resists sharp creases at the edge. Its loose arcs lift
+  // where they meet the side seam and curl gently back towards the wearer.
+  const nearEdge = 1-smooth(y,-.340,-.244);
+  const seamLift = nearEdge * smooth(side,.135,.181)*bell(acrossJoin/.065)*(x<0?.006:.009);
+  const edgeTurn = nearEdge * (.0028*Math.sin(31*x+2.1*front)+.0018*Math.sin(49*z-7*x));
   return [
     x * horizontal + .004 * hem * Math.sin(5.1 * y + .1)
       + Math.sign(x) * folds * .24 * (1 - Math.abs(face)) * smooth(side, .12, .20)
-      + turnX + Math.sign(x)*rolledSeam*radialX/.060 + .29*takeUp,
-    .95 * y - shoulderDrop + hemLift - neckOpening - .40*upperBody*folds,
+      + turnX + Math.sign(x)*rolledSeam*radialX/.060 + .29*takeUp + Math.sign(x)*(flank+seamPressure),
+    .95 * y - shoulderDrop + hemLift - neckOpening - .40*upperBody*folds + seamLift + edgeTurn - .24*flank,
     z * (1 - .105 * hem) + face * (folds + edgePucker) + .003 * hem * Math.sin(12 * x + 4 * y)
-      + turnZ + rolledSeam*radialZ/.065,
+      + turnZ + rolledSeam*radialZ/.065 + .35*Math.tanh(acrossJoin/.040)*flank,
   ];
 }
 
@@ -430,7 +455,7 @@ for (const sign of [-1,1]) {
 // Intersect the finished cloth with radial planes. The outer surface can sit
 // above the folded trim at a sewing line, so intersect the body panels too.
 // Fitting both rows here prevents them from vanishing inside convex folds.
-function hemRows(cx, cz, tilt, segments, includesSource, maxRadius) {
+function hemRows(cx, cz, tilt, segments, includesSource, maxRadius, bodyHem=false) {
   const slices = Array.from({length: segments}, (_, i) => {
     const angle = (i + .5) * TAU / segments;
     return { cos: Math.cos(angle), sin: Math.sin(angle), lines: [], edge: Infinity };
@@ -475,37 +500,64 @@ function hemRows(cx, cz, tilt, segments, includesSource, maxRadius) {
       }
     }
   }
-  for (const offset of [.0055, .011]) {
-    const path = [], up = [];
-    for (const slice of slices) {
-      const h = slice.edge + offset;
-      const hits = [];
-      for (const [a,b] of slice.lines) {
-        if ((a.h < h) === (b.h < h)) continue;
-        const t = (h - a.h) / (b.h - a.h);
-        const r = a.r + t * (b.r - a.r);
-        hits.push({r,a,b,t});
-      }
-      if (!hits.length) throw Error('No cloth at hem stitch, centre ' + cx + ', offset ' + offset);
-      // A ray through the inside of the sleeve can also hit the torso.
-      // Use the surface nearest the turned cuff, including its outer layer.
-      const nearest = hits.reduce((p,q) =>
-        Math.abs(q.r-slice.edgeRadius)<Math.abs(p.r-slice.edgeRadius) ? q : p);
-      const {a,b,t} = hits.filter(hit => hit.r <= nearest.r+.0035)
-        .reduce((p,q) => q.r > p.r ? q : p);
-      const surfacePoint = mix(a.p,b.p,t);
-      let surfaceNormal = normalize(mix(a.n,b.n,t));
-      // Normals at the overlap can point toward the inside of the hem.
-      if (surfaceNormal[0] * slice.cos + surfaceNormal[2] * slice.sin < 0) {
-        surfaceNormal = surfaceNormal.map(v => -v);
-      }
-      path.push(add(surfacePoint, surfaceNormal, .00016));
-      up.push(surfaceNormal);
+  function surfaceAt(slice, offset) {
+    const h = slice.edge + offset, hits = [];
+    for (const [a,b] of slice.lines) {
+      if ((a.h<h)===(b.h<h)) continue;
+      const t=(h-a.h)/(b.h-a.h);
+      hits.push({r:a.r+t*(b.r-a.r),a,b,t});
     }
-    stitchLine(path, up);
+    if (!hits.length) throw Error('No fabric above hem edge at '+offset);
+    // Keep the stitch on the outside of the wall that contains the turned
+    // edge. A ray through a sleeve can also intersect the torso.
+    const nearest=hits.reduce((p,q)=>Math.abs(q.r-slice.edgeRadius)<Math.abs(p.r-slice.edgeRadius)?q:p);
+    const {a,b,t}=hits.filter(hit=>hit.r<=nearest.r+.0035).reduce((p,q)=>q.r>p.r?q:p);
+    const point=mix(a.p,b.p,t);
+    let normal=normalize(mix(a.n,b.n,t));
+    if (normal[0]*slice.cos+normal[2]*slice.sin<0) normal=normal.map(v=>-v);
+    return {point,normal};
   }
+  for (const offset of bodyHem ? [.0155,.0195] : [.0055,.011]) {
+    const path=[], up=[];
+    for (const slice of slices) {
+      const {point,normal}=surfaceAt(slice,offset);
+      path.push(add(point,normal,.00016));
+      up.push(normal);
+    }
+    stitchLine(path,up);
+  }
+  if (!bodyHem) return;
+
+  // Turn the lower edge back inside. Fit its inner face to the actual cloth
+  // at each height so the doubled fabric follows the changing silhouette.
+  const facing=blank('Turned lower hem and inside facing');
+  // [height above edge, radial inset]; the final row tucks into the outer skin.
+  const profile=[[.020,.0036],[.018,.0040],[.010,.0035],[.003,.0029],
+    [.0004,.0023],[-.00065,.0017],[-.00095,.0009],[-.00065,.0002],
+    [.0001,-.00025],[.0012,-.00028],[.0025,.00032]];
+  const stride=profile.length;
+  for (let j=0;j<=segments;j++) {
+    const slice=slices[j%segments];
+    for (const [height,inset] of profile) {
+      const p=height>.002 ? surfaceAt(slice,height).point :
+        [cx+slice.edgeRadius*slice.cos,slice.edge+height,cz+slice.edgeRadius*slice.sin];
+      const pos=[p[0]-slice.cos*inset,p[1],p[2]-slice.sin*inset];
+      vertex(facing,pos,[0,-1,0],.97-.07*smooth(inset,.001,.004),28*j/segments,height/.040);
+    }
+    if (!j) continue;
+    for (let k=0;k<stride-1;k++) {
+      const a=(j-1)*stride+k;
+      quad(facing,a,a+1,a+stride+1,a+stride);
+    }
+  }
+  recompute(facing);
+  for (let k=0;k<stride;k++) {
+    const end=segments*stride+k;
+    facing.normals[k]=facing.normals[end]=normalize(add(facing.normals[k],facing.normals[end]));
+  }
+  built.push(facing);
 }
-hemRows(0, -.003, 0, 650, p => p[1] < -.285, .30);
+hemRows(0,-.003,0,650,p=>p[1]<-.28,.30,true);
 for (const sign of [-1,1]) {
   hemRows(sign * .308, sign < 0 ? -.033 : -.021, sign * .28, 280,
     p => p[0] * sign > .18 && p[1] > -.07 && p[1] < .105, .117);
@@ -559,5 +611,74 @@ for (const sign of [-1,1]) {
   stitchLine(path,normals,true,sleeveThread);
 }
 built.push(sleeveThread);
-await writeGarment(new URL('field-tee-v4.glb',directory),built,MeshoptEncoder,directory);
+// Project the side join onto the same draped triangles that are rendered.
+// A narrow raised allowance on one side of the groove catches the light.
+const sideSeams=blank('Side panel joins and topstitching');
+const sideStitchPaths=[];
+for (const sign of [-1,1]) {
+  const step=.012, buckets=new Map();
+  for (const [index,panel] of panels.entries()) {
+    for (let j=0;j<panel.indices.length;j+=3) {
+      const indices=panel.indices.slice(j,j+3), triangle=indices.map(k=>panel.points[k]);
+      if (triangle.every(p=>sign*p[0]<.138) || triangle.every(p=>Math.abs(p[2])>.082 && p[2]*triangle[0][2]>0)) continue;
+      const ys=triangle.map(p=>p[1]), minY=Math.min(...ys), maxY=Math.max(...ys);
+      if (minY>.071 || maxY<-.38) continue;
+      const item={mesh:built[index],indices,triangle};
+      for (let bin=Math.floor(minY/step);bin<=Math.floor(maxY/step);bin++) {
+        if (!buckets.has(bin)) buckets.set(bin,[]);
+        buckets.get(bin).push(item);
+      }
+    }
+  }
+  function sideSurface(y,z) {
+    let outer=-Infinity, hit;
+    for (const {mesh,indices,triangle:[a,b,c]} of buckets.get(Math.floor(y/step))||[]) {
+      const by=b[1]-a[1], bz=b[2]-a[2], cy=c[1]-a[1], cz=c[2]-a[2];
+      const det=by*cz-bz*cy;
+      if (Math.abs(det)<1e-12) continue;
+      const u=((y-a[1])*cz-(z-a[2])*cy)/det, v=(by*(z-a[2])-bz*(y-a[1]))/det;
+      if (u<-.00001 || v<-.00001 || u+v>1.00001) continue;
+      const x=(a[0]+u*(b[0]-a[0])+v*(c[0]-a[0]))*sign;
+      // Above the armpit the sleeve overlaps the body when viewed in profile.
+      if (x<outer || x>(sign<0?.205:.198)) continue;
+      outer=x;
+      const interpolate=values=>values[indices[0]].map((a,k)=>a*(1-u-v)+values[indices[1]][k]*u+values[indices[2]][k]*v);
+      const n=normalize(interpolate(mesh.normals));
+      hit={point:interpolate(mesh.points),normal:n[0]*sign<0?n.map(v=>-v):n};
+    }
+    return hit;
+  }
+  const profile=[[-.0036,-.00022],[-.0024,.00042],[-.00145,.00083],
+    [-.00065,.00055],[0,.00008],[.00115,.00048],[.0024,-.00018]];
+  const path=[], up=[];
+  let first=-1;
+  for (let row=0;row<203;row++) {
+    const y=-.365+row*.00205, z=sideJoinZ(y,sign);
+    const samples=profile.map(([offset])=>sideSurface(y,z+offset));
+    if (samples.some(hit=>!hit)) {
+      if (first!==-1) throw Error('Gap in side panel join at '+y);
+      continue;
+    }
+    if (first===-1) first=row;
+    const ease=smooth(row-first,0,3)*(1-smooth(y,.037,.049));
+    const lineStart=sideSeams.points.length;
+    for (const [k,{point,normal}] of samples.entries()) {
+      const [offset,relief]=profile[k];
+      const pos=add(point,normal,relief*ease);
+      const [u,v]=clothUV([sign*.19,y,z+offset],false);
+      vertex(sideSeams,pos,normal,1-.09*ease*bell(offset/.00075),u,v);
+      if (k===2 && ease>.4) {path.push(add(pos,normal,.00012));up.push(normal);}
+      if (row===first || !k) continue;
+      const a=lineStart+k-profile.length-1;
+      if (sign>0) quad(sideSeams,a,a+profile.length,a+profile.length+1,a+1);
+      else quad(sideSeams,a,a+1,a+profile.length+1,a+profile.length);
+    }
+  }
+  if (path.length<150) throw Error('Incomplete side seam');
+  sideStitchPaths.push({path,up});
+}
+recompute(sideSeams);
+for (const {path,up} of sideStitchPaths) stitchLine(path,up,false,sideSeams);
+built.push(sideSeams);
+await writeGarment(new URL('field-tee-v5.glb',directory),built,MeshoptEncoder,directory);
 console.log(built.map(m=>m.name+': '+m.points.length+' vertices').join('\n'));
